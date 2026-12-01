@@ -70,7 +70,7 @@ protected:
                "DEPTH are pot positions as on the pedal; MIX is the CE-2B E.LEVEL.";
     }
     const char* getMaker() const override { return "Dataforte"; }
-    const char* getHomePage() const override { return "https://github.com/tristantarrant/coral-ensemble"; }
+    const char* getHomePage() const override { return "https://github.com/dataforte-audio/coral-ensemble"; }
     const char* getLicense() const override { return "GPL-2.0-or-later"; }
     uint32_t getVersion() const override { return d_version(1, 0, 0); }
     int64_t getUniqueId() const override { return d_cconst('C', 'o', 'E', 'n'); }
