@@ -34,6 +34,8 @@ static constexpr int KNOB_FRAMES = 61;
 // count from the strip width.
 static constexpr double KNOB_BOX = 75.0;
 static constexpr double MIX_BOX = 37.5;
+static constexpr double MODE_BOX = 35.0;
+static constexpr double STEREO_BOX = 37.5;
 static constexpr double SWITCH_BOX = 35.0;
 static constexpr double LED_BOX = 30.0;
 static constexpr double FOOT_BOX = 50.0;
@@ -102,6 +104,8 @@ static bool write_modgui_text(const std::string& dir)
                 "\" mod-widget=\"film\"></div>\n";
     html +=
         "    <div class=\"ce-mix\" mod-role=\"input-control-port\" mod-port-symbol=\"mix\" mod-widget=\"film\"></div>\n"
+        "    <div class=\"ce-mode\" mod-role=\"input-control-port\" mod-port-symbol=\"mode\" mod-widget=\"film\"></div>\n"
+        "    <div class=\"ce-stereo\" mod-role=\"input-control-port\" mod-port-symbol=\"stereo\" mod-widget=\"film\"></div>\n"
         "    <div class=\"ce-switch\" mod-role=\"input-control-port\" mod-port-symbol=\"model\" mod-widget=\"film\"></div>\n"
         "    <div class=\"ce-led mod-light\" mod-role=\"bypass-light\"></div>\n"
         "    <div class=\"ce-foot mod-footswitch\" mod-role=\"bypass\"></div>\n";
@@ -116,13 +120,18 @@ static bool write_modgui_text(const std::string& dir)
     // with z-index 20 (html/css/pedals.css), so a control without a z-index
     // never receives clicks or wheel events - only the footswitch, which mod-ui
     // gives z-index 20 and a later place in the DOM. 30 puts ours above it.
-    css += ".ce-pedal .ce-knob, .ce-pedal .ce-mix, .ce-pedal .ce-switch, .ce-pedal .ce-led,"
-           " .ce-pedal .ce-foot { position: absolute; cursor: pointer; z-index: 30; }\n";
+    css += ".ce-pedal .ce-knob, .ce-pedal .ce-mix, .ce-pedal .ce-mode, .ce-pedal .ce-stereo,"
+           " .ce-pedal .ce-switch, .ce-pedal .ce-led, .ce-pedal .ce-foot"
+           " { position: absolute; cursor: pointer; z-index: 30; }\n";
     for (int i = 0; i < 2; ++i)
         css += std::string(".ce-pedal .ce-") + sym[i] + " { " + place(KX[i], KNOB_Y, KNOB_BOX) +
                " " + film("knob.png", KNOB_FRAMES, KNOB_BOX) + " }\n";
     css += ".ce-pedal .ce-mix { " + place(MIX_X, MIX_Y, MIX_BOX) + " " +
            film("mixknob.png", KNOB_FRAMES, MIX_BOX) + " }\n";
+    css += ".ce-pedal .ce-mode { " + place(MODE_X, SEL_Y, MODE_BOX) + " " +
+           film("mode.png", 3, MODE_BOX) + " }\n";
+    css += ".ce-pedal .ce-stereo { " + place(STEREO_X, SEL_Y, STEREO_BOX) + " " +
+           film("stereo.png", 4, STEREO_BOX) + " }\n";
     css += ".ce-pedal .ce-switch { " + place(SW_X, SW_Y, SWITCH_BOX) + " " +
            film("switch.png", 2, SWITCH_BOX) + " }\n";
     css += ".mod-pedal.ce-pedal .ce-led { " + place(LED_X, LED_Y, LED_BOX) + " " +
@@ -231,6 +240,14 @@ int main(int argc, char** argv)
 
     ok &= strip(dir + "/mixknob.png", KNOB_FRAMES, MIX_BOX, sc, [](cairo_t* cr, int i) {
         boss_knob(cr, 0, 0, MIX_R, i / double(KNOB_FRAMES - 1));
+    });
+
+    // discrete selector film strips: MODE (3) and STEREO (4)
+    ok &= strip(dir + "/mode.png", 3, MODE_BOX, sc, [](cairo_t* cr, int i) {
+        boss_knob(cr, 0, 0, SEL_R, i / 2.0);
+    });
+    ok &= strip(dir + "/stereo.png", 4, STEREO_BOX, sc, [](cairo_t* cr, int i) {
+        boss_knob(cr, 0, 0, SEL_R, i / 3.0);
     });
 
     ok &= strip(dir + "/switch.png", 2, SWITCH_BOX, sc, [](cairo_t* cr, int i) {

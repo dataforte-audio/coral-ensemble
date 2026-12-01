@@ -5,7 +5,7 @@
  * Edit the JSON and run `make presets`.
  *
  * Parameter order (must match the Parameters enum in
- * DistrhoPluginInfo.h): rate, depth, mix, model
+ * DistrhoPluginInfo.h): rate, depth, mix, model, mode, stereo
  *
  * Copyright (C) 2026 Dataforte
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -15,21 +15,26 @@
 
 namespace preset_data {
 
-constexpr unsigned kParamCount = 4;
+constexpr unsigned kParamCount = 6;
 
 struct Entry {
     const char* name;
     float value[kParamCount];   // in the DistrhoPluginInfo.h order
 };
 
-constexpr Entry kDefaults = { "Default", { 5.0f, 5.0f, 10.0f, 0.0f } };
+constexpr Entry kDefaults = { "Default", { 5.0f, 5.0f, 10.0f, 0.0f, 0.0f, 0.0f } };
 
 constexpr Entry kEntries[] = {
-    { "CE-2 noon - classic 80s clean chorus", { 5.0f, 5.0f, 10.0f, 0.0f } },
-    { "Smiths clean shimmer (Marr-style, rate 10-11, depth 1-2)", { 3.5f, 6.5f, 10.0f, 0.0f } },
-    { "TSOL / SoCal death rock (rate 9 o'clock, depth near noon)", { 2.0f, 4.8f, 10.0f, 0.0f } },
-    { "Max warp, both knobs full (gentle warbling vibrato)", { 10.0f, 10.0f, 10.0f, 0.0f } },
-    { "Bass: low end preserved (CE-2B)", { 3.0f, 5.0f, 6.5f, 1.0f } },
+    { "CE-2 noon - classic 80s clean chorus", { 5.0f, 5.0f, 10.0f, 0.0f, 0.0f, 0.0f } },
+    { "Smiths clean shimmer (Marr-style, rate 10-11, depth 1-2)", { 3.5f, 6.5f, 10.0f, 0.0f, 0.0f, 0.0f } },
+    { "TSOL / SoCal death rock (rate 9 o'clock, depth near noon)", { 2.0f, 4.8f, 10.0f, 0.0f, 0.0f, 0.0f } },
+    { "Max warp, both knobs full (gentle warbling vibrato)", { 10.0f, 10.0f, 10.0f, 0.0f, 0.0f, 0.0f } },
+    { "Bass: low end preserved (CE-2B)", { 3.0f, 5.0f, 6.5f, 1.0f, 0.0f, 0.0f } },
+    { "CE-2W stereo - dry/wet split", { 5.0f, 5.0f, 10.0f, 0.0f, 0.0f, 1.0f } },
+    { "CE-3 wide - dry+wet / dry-wet", { 5.0f, 5.0f, 10.0f, 0.0f, 0.0f, 2.0f } },
+    { "Dimension dual - antiphase BBDs", { 2.0f, 4.0f, 10.0f, 0.0f, 0.0f, 3.0f } },
+    { "CE-1 chorus - split outputs", { 5.0f, 5.0f, 10.0f, 0.0f, 1.0f, 1.0f } },
+    { "CE-1 vibrato - wet/dry", { 5.0f, 5.0f, 10.0f, 0.0f, 2.0f, 1.0f } },
 };
 constexpr unsigned kCount = sizeof(kEntries) / sizeof(kEntries[0]);
 

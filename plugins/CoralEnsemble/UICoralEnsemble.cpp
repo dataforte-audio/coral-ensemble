@@ -101,6 +101,15 @@ protected:
             return true;
         }
 
+        if (c->kind == ce_art::kSelector) {
+            // click cycles through the discrete positions (wrap)
+            const int n = static_cast<int>(c->max - c->min) + 1;
+            const int cur = static_cast<int>(fState.value[c->param] + 0.5f);
+            const int next = (cur + 1) % n;
+            setValue(c->param, static_cast<float>(c->min + next), true);
+            return true;
+        }
+
         // toggles and footswitch
         setValue(c->param, fState.value[c->param] > 0.5f ? 0.0f : 1.0f, true);
         return true;
@@ -124,9 +133,11 @@ protected:
     bool onScroll(const ScrollEvent& ev) override
     {
         const ce_art::Control* c = hit(ev.pos.getX(), ev.pos.getY());
-        if (c == nullptr || c->kind != ce_art::kKnob)
+        if (c == nullptr || (c->kind != ce_art::kKnob && c->kind != ce_art::kSelector))
             return false;
-        const double step = (c->max - c->min) / ((ev.mod & kModifierShift) ? 500.0 : 50.0);
+        const double step = (c->kind == ce_art::kSelector)
+                                ? 1.0
+                                : (c->max - c->min) / ((ev.mod & kModifierShift) ? 500.0 : 50.0);
         setValue(c->param, static_cast<float>(fState.value[c->param] + ev.delta.getY() * step), true);
         return true;
     }
@@ -180,7 +191,9 @@ private:
     {
         const ce_art::Control* c = control(param);
         value = std::max(static_cast<float>(c->min), std::min(static_cast<float>(c->max), value));
-        if (c->kind != ce_art::kKnob)
+        if (c->kind == ce_art::kSelector)
+            value = c->min + std::round(value - c->min);
+        else if (c->kind != ce_art::kKnob)
             value = value > 0.5f ? 1.0f : 0.0f;
         if (gesture)
             editParameter(param, true);

@@ -73,11 +73,12 @@ ifeq ($(WITH_LV2),true)
 # add the static modgui
 ttl: plugin $(TTL_GEN)
 	EXE_WRAPPER="$(EXE_WRAPPER)" dpf/utils/generate-ttl.sh bin
-	# DPF prefixes audio port symbols with "lv2_"; restore the plugin's
-	# original "in"/"out" (pedalboards store connections by symbol)
+	# DPF prefixes audio port symbols with "lv2_"; restore the short
+	# "in"/"out_l"/"out_r" symbols used by the artwork and pedalboards.
 	# -i.bak works with both GNU sed (Linux) and BSD sed (macOS)
 	sed -i.bak -e 's/lv2:symbol "lv2_in"/lv2:symbol "in"/' \
-	           -e 's/lv2:symbol "lv2_out"/lv2:symbol "out"/' $(BUNDLE)/$(PLUG)_dsp.ttl
+	           -e 's/lv2:symbol "lv2_out_l"/lv2:symbol "out_l"/' \
+	           -e 's/lv2:symbol "lv2_out_r"/lv2:symbol "out_r"/' $(BUNDLE)/$(PLUG)_dsp.ttl
 	rm -f $(BUNDLE)/$(PLUG)_dsp.ttl.bak
 	rm -rf $(BUNDLE)/modgui
 	cp -r modgui $(BUNDLE)/modgui
@@ -127,41 +128,55 @@ test: ttl
 	build/ce_test $(CURDIR)/$(BUNDLE)/$(PLUG)_dsp.so
 
 # Drives the real UI under Xvfb with XTest: host->UI values, knob drags,
-# wheel, double-click reset, switch and footswitch clicks, resizing.
-# Ports: rate 2, depth 3, mix 4, model 5, lv2_enabled 6.
+# wheel, double-click reset, selector/model/footswitch clicks, resizing.
+# Ports: in 0, out_l 1, out_r 2, rate 3, depth 4, mix 5, model 6, mode 7,
+# stereo 8, lv2_enabled 9.
 UI_SHOTS ?= build/ui-shots
 test-ui: ttl
 	mkdir -p build $(UI_SHOTS)
 	$(CC) -O2 -o build/ui_test tests/ui_test.c -ldl -lm -lX11 -lXtst
 	xvfb-run -a -s "-screen 0 1400x1400x24" build/ui_test \
 	  $(CURDIR)/$(BUNDLE)/$(PLUG)_ui.so http://dataforte.net/plugins/$(PLUG) \
-	  $(CURDIR)/$(BUNDLE)/ 285x440 portmap:lv2_enabled=6 \
+	  $(CURDIR)/$(BUNDLE)/ 285x440 portmap:lv2_enabled=9 \
 	  size:285x440 shot:$(UI_SHOTS)/default.png \
-	  set:2=5 set:3=5 set:4=10 set:5=0 set:6=0 shot:$(UI_SHOTS)/host-values.png \
-	  drag:77.5,115,-50 expect:2\>7 \
-	  wheel:207.5,115,5 expect:3=6 \
-	  drag:207.5,115,60 expect:3\<7 dclick:207.5,115 expect:3=5 \
-	  click:192.5,268.75 expect:5=1 \
-	  click:142.5,375 expect:6=1 \
+	  set:3=5 set:4=5 set:5=10 set:6=0 set:7=0 set:8=0 set:9=0 shot:$(UI_SHOTS)/host-values.png \
+	  drag:77.5,115,-50 expect:3\>7 \
+	  wheel:207.5,115,5 expect:4=6 \
+	  drag:207.5,115,60 expect:4\<7 dclick:207.5,115 expect:4=5 \
+	  click:231.25,268.75 expect:6=1 \
+	  click:118.75,268.75 expect:7=1 \
+	  click:118.75,268.75 expect:7=2 \
+	  click:118.75,268.75 expect:7=0 \
+	  click:175,268.75 expect:8=1 \
+	  click:175,268.75 expect:8=2 \
+	  click:175,268.75 expect:8=3 \
+	  click:175,268.75 expect:8=0 \
+	  click:142.5,375 expect:9=1 \
 	  resize:570x880 size:570x880 shot:$(UI_SHOTS)/570x880.png \
-	  drag:92.5,268.75,40 expect:4\<10 \
+	  drag:62.5,268.75,40 expect:5\<10 \
 	  resize:500x300 shot:$(UI_SHOTS)/500x300-letterbox.png \
-	  click:142.5,375 expect:6=0
+	  click:142.5,375 expect:9=0
 
 # CLAP: load through the factory, activate, process, list parameters
 test-clap: ttl
 	mkdir -p build
 	$(CC) -O2 -std=c11 -Idpf/distrho/src -o build/clap_check tests/clap_check.c -ldl -lm
-	build/clap_check bin/$(PLUG).clap net.dataforte.$(PLUG) 5
+	build/clap_check bin/$(PLUG).clap net.dataforte.$(PLUG) 7
 
 test-all: test test-clap test-ui test-modgui
 
 # Renders the modgui in headless Chrome at the default values and checks
 # every control against the cairo artwork (needs google-chrome + PIL).
-test-modgui: build/render_modgui
-	build/render_modgui --preview build/modgui-ref.png 1.6 5.0 5.0 10.0 0 0 > /dev/null
+test-modgui: build/render_modgui modgui
+	build/render_modgui --preview build/modgui-ref.png 1.6 5.0 5.0 10.0 0 0 0 0 > /dev/null
 	python3 tests/modgui_check.py modgui build build/modgui-ref.png \
-	  rate=5.0:0:10 depth=5.0:0:10 mix=10:0:10 model=0:0:1 led=on
+	  rate=5.0:0:10 depth=5.0:0:10 mix=10:0:10 model=0:0:1 \
+	  mode=0:0:2 stereo=0:0:3 led=on
+	# a second render at mode 1 / stereo 2 checks the selector film frames
+	build/render_modgui --preview build/modgui-ref2.png 1.6 5.0 5.0 10.0 0 1 2 0 > /dev/null
+	python3 tests/modgui_check.py modgui build build/modgui-ref2.png \
+	  rate=5.0:0:10 depth=5.0:0:10 mix=10:0:10 model=0:0:1 \
+	  mode=1:0:2 stereo=2:0:3 led=on
 
 clean:
 	$(MAKE) -C plugins/CoralEnsemble clean

@@ -8,8 +8,9 @@
  *
  * The layout recalls the 1979 CE-2 compact chorus: warm grey die-cast
  * enclosure, large pale-blue label with the CHECK lamp at the top and
- * two black knobs, the model name in flowing lettering, and the footswitch
- * on the bare enclosure below. The third knob (MIX) and the MODEL slide
+ * two black knobs, the model name in flowing coral lettering etched into
+ * the label, and the footswitch on the bare enclosure below. The third
+ * knob (MIX) and the MODEL slide
  * switch come from the 1987 bass version. Names and branding are our own.
  *
  * Copyright (C) 2026 Dataforte
@@ -38,20 +39,28 @@ constexpr RGB kPanelBottom { 0.663, 0.729, 0.773 };
 constexpr RGB kInk         { 0.09, 0.14, 0.17 };      // dark navy print
 constexpr RGB kSoft        { 0.26, 0.33, 0.38 };
 
+// "Coral" wordmark: a coral enamel fill, recessed into the label. The
+// dark top-left edge is the etched groove; the light bottom-right lip is
+// the panel catching the light.
+constexpr RGB kCoral       { 0.90, 0.40, 0.31 };
+constexpr RGB kCoralLight  { 0.99, 0.63, 0.51 };
+constexpr RGB kCoralDark   { 0.56, 0.16, 0.13 };
+constexpr RGB kEtchLight   { 0.97, 0.98, 0.97 };
+
 // ---- control layout --------------------------------------------------
-enum Kind { kKnob, kToggle, kFootswitch };
+enum Kind { kKnob, kSelector, kToggle, kFootswitch };
 
 struct Control {
     int    param;      // DPF parameter index
     Kind   kind;
     double x, y;       // centre
-    double r;          // hit radius (knobs, footswitch)
+    double r;          // hit radius (knobs, selectors, footswitch)
     double w, h;       // hit box (toggles), centred on x, y
     double min, max;
 };
 
 // parameter indices (mirrors DistrhoPluginInfo.h)
-enum { P_RATE, P_DEPTH, P_MIX, P_MODEL, P_BYPASS, P_COUNT };
+enum { P_RATE, P_DEPTH, P_MIX, P_MODEL, P_MODE, P_STEREO, P_BYPASS, P_COUNT };
 
 // Positions are snapped so that every modgui element (centre minus half
 // its film box) lands on a whole CSS pixel (1.25 design units): browsers
@@ -59,8 +68,11 @@ enum { P_RATE, P_DEPTH, P_MIX, P_MODEL, P_BYPASS, P_COUNT };
 // tools/render_modgui.cpp refuses to generate fractional positions.
 constexpr double KNOB_Y = 115.0, KNOB_R = 26.0;
 constexpr double KX[2] = { 77.5, 207.5 };
-constexpr double MIX_X = 92.5, MIX_Y = 268.75, MIX_R = 15.0;
-constexpr double SW_X = 192.5, SW_Y = 268.75;
+// lower row: MIX, MODE (S/C/V), STEREO (M/S/W/D), MODEL slide
+constexpr double MIX_X = 62.5, MIX_Y = 268.75, MIX_R = 14.0;
+constexpr double MODE_X = 118.75, SEL_Y = 268.75, SEL_R = 12.5;
+constexpr double STEREO_X = 175.0;
+constexpr double SW_X = 231.25, SW_Y = 268.75;
 constexpr double LED_X = 142.5, LED_Y = 50.0;
 constexpr double FOOT_X = 142.5, FOOT_Y = 375.0;
 
@@ -68,13 +80,15 @@ constexpr Control kControls[] = {
     { P_RATE,   kKnob,       KX[0],  KNOB_Y, KNOB_R, 0,    0,  0, 10 },
     { P_DEPTH,  kKnob,       KX[1],  KNOB_Y, KNOB_R, 0,    0,  0, 10 },
     { P_MIX,    kKnob,       MIX_X,  MIX_Y,  MIX_R,  0,    0,  0, 10 },
+    { P_MODE,   kSelector,   MODE_X, SEL_Y,  14.0,   0,    0,  0, 2 },
+    { P_STEREO, kSelector,   STEREO_X, SEL_Y, 14.0,  0,    0,  0, 3 },
     { P_MODEL,  kToggle,     SW_X,   SW_Y,   0,      34,   14, 0, 1 },
     { P_BYPASS, kFootswitch, FOOT_X, FOOT_Y, 24.0,   0,    0,  0, 1 },
 };
 constexpr int kNumControls = sizeof(kControls) / sizeof(kControls[0]);
 
 struct State {
-    float value[P_COUNT] = { 5.0f, 5.0f, 10.0f, 0.0f, 0.0f };
+    float value[P_COUNT] = { 5.0f, 5.0f, 10.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 };
 
 // ---- helpers ---------------------------------------------------------
@@ -124,6 +138,46 @@ inline void text(cairo_t* cr, const char* s, double x, double y, double size,
     cairo_move_to(cr, 0, 0);
     set(cr, c);
     cairo_show_text(cr, s);
+    cairo_restore(cr);
+    cairo_new_path(cr);
+}
+
+// Debossed/etched lettering: a dark top-left groove shadow, a light
+// bottom-right lip, and a coral enamel fill with a subtle vertical
+// gradient. Used for the "Coral" wordmark.
+inline void engraved_text(cairo_t* cr, const char* s, double x, double y, double size,
+                          const RGB& light, const RGB& mid, const RGB& dark,
+                          const char* family = "DejaVu Serif",
+                          cairo_font_slant_t slant = CAIRO_FONT_SLANT_ITALIC)
+{
+    cairo_save(cr);
+    cairo_select_font_face(cr, family, slant, CAIRO_FONT_WEIGHT_BOLD);
+    cairo_set_font_size(cr, size);
+    cairo_text_extents_t e;
+    cairo_text_extents(cr, s, &e);
+    const double x0 = x - e.x_advance / 2.0;
+
+    // recessed groove: shadow on the top-left, soft highlight on the
+    // bottom-right (the lit lower wall of the etched letter)
+    set(cr, dark, 0.50);
+    cairo_move_to(cr, x0 - 0.7, y - 0.7);
+    cairo_show_text(cr, s);
+    set(cr, kEtchLight, 0.55);
+    cairo_move_to(cr, x0 + 0.7, y + 0.7);
+    cairo_show_text(cr, s);
+
+    // coral enamel: darker inside the top of the groove, lighter on the
+    // lower lip where the light catches it
+    cairo_pattern_t* g = cairo_pattern_create_linear(x, y - size * 0.80,
+                                                     x, y + size * 0.25);
+    cairo_pattern_add_color_stop_rgb(g, 0.00, dark.r, dark.g, dark.b);
+    cairo_pattern_add_color_stop_rgb(g, 0.55, mid.r, mid.g, mid.b);
+    cairo_pattern_add_color_stop_rgb(g, 1.00, light.r, light.g, light.b);
+    cairo_set_source(cr, g);
+    cairo_move_to(cr, x0, y);
+    cairo_show_text(cr, s);
+    cairo_pattern_destroy(g);
+
     cairo_restore(cr);
     cairo_new_path(cr);
 }
@@ -332,20 +386,20 @@ inline void led(cairo_t* cr, double cx, double cy, bool lit)
 // The model name in flowing italic lettering, like the original's script.
 inline void logo(cairo_t* cr)
 {
-    text(cr, "Coral", W / 2, 222, 40, kInk, kCenter, true,
-         "DejaVu Serif", 0.0, 0.0, CAIRO_FONT_SLANT_ITALIC);
-    text(cr, "ENSEMBLE", W / 2, 243, 13, kSoft, kCenter, true,
+    engraved_text(cr, "Coral", W / 2, 212, 40, kCoralLight, kCoral, kCoralDark);
+    text(cr, "ENSEMBLE", W / 2, 233, 13, kSoft, kCenter, true,
          "DejaVu Sans", 0.0, 150.0);
 }
 
 // ---- layers ----------------------------------------------------------
 enum Layer {
-    kLayerBody     = 1 << 0,   // box, panel, print, footswitch
-    kLayerKnobs    = 1 << 1,   // RATE / DEPTH
-    kLayerMix      = 1 << 2,
-    kLayerSwitch   = 1 << 3,   // GUITAR / BASS slide switch
-    kLayerLed      = 1 << 4,
-    kLayerAll      = 0xff
+    kLayerBody      = 1 << 0,   // box, panel, print, footswitch
+    kLayerKnobs     = 1 << 1,   // RATE / DEPTH
+    kLayerMix       = 1 << 2,
+    kLayerSelectors = 1 << 3,   // MODE / STEREO
+    kLayerSwitch    = 1 << 4,   // GUITAR / BASS slide switch
+    kLayerLed       = 1 << 5,
+    kLayerAll       = 0xff
 };
 
 inline double norm(const State& s, int p)
@@ -354,6 +408,26 @@ inline double norm(const State& s, int p)
         if (c.param == p)
             return (s.value[p] - c.min) / (c.max - c.min);
     return 0.0;
+}
+
+// Tick marks and small position legends around a discrete selector.
+inline void selector_marks(cairo_t* cr, double cx, double cy, double r,
+                           int n, const char* const* labels)
+{
+    cairo_set_source_rgba(cr, kInk.r, kInk.g, kInk.b, 0.55);
+    cairo_set_line_width(cr, 1.0);
+    for (int i = 0; i < n; ++i) {
+        const double a = knob_angle(i / double(n - 1));
+        cairo_move_to(cr, cx + (r + 2.0) * cos(a), cy + (r + 2.0) * sin(a));
+        cairo_line_to(cr, cx + (r + 5.0) * cos(a), cy + (r + 5.0) * sin(a));
+    }
+    cairo_stroke(cr);
+    for (int i = 0; i < n; ++i) {
+        const double a = knob_angle(i / double(n - 1));
+        text(cr, labels[i], cx + (r + 13.0) * cos(a),
+             cy + (r + 13.0) * sin(a) + 2.5, 6.5, kSoft, kCenter, true,
+             "DejaVu Sans");
+    }
 }
 
 inline void draw(cairo_t* cr, const State& s, unsigned layers = kLayerAll)
@@ -402,18 +476,29 @@ inline void draw(cairo_t* cr, const State& s, unsigned layers = kLayerAll)
         // thin rules around the model name, like the original's label
         cairo_set_source_rgba(cr, kInk.r, kInk.g, kInk.b, 0.65);
         cairo_set_line_width(cr, 1.0);
-        cairo_move_to(cr, 48, 186); cairo_line_to(cr, W - 48, 186);
-        cairo_move_to(cr, 48, 250); cairo_line_to(cr, W - 48, 250);
+        cairo_move_to(cr, 48, 176); cairo_line_to(cr, W - 48, 176);
+        cairo_move_to(cr, 48, 240); cairo_line_to(cr, W - 48, 240);
         cairo_stroke(cr);
 
-        text(cr, "MIX", MIX_X, MIX_Y + MIX_R + 18, 10, kInk, kCenter, true,
+        text(cr, "MIX", MIX_X, 310.0, 9, kInk, kCenter, true,
+             "DejaVu Sans", 0.0, 32.0);
+        text(cr, "MODE", MODE_X, 310.0, 8, kInk, kCenter, true,
+             "DejaVu Sans", 0.0, 36.0);
+        text(cr, "STEREO", STEREO_X, 310.0, 8, kInk, kCenter, true,
              "DejaVu Sans", 0.0, 40.0);
-        text(cr, "MODEL", SW_X, SW_Y + 27, 10, kInk, kCenter, true,
-             "DejaVu Sans", 0.0, 52.0);
-        text(cr, "GUITAR", SW_X - 26, SW_Y + 3, 7.5, kSoft, kRight, false,
+        text(cr, "MODEL", SW_X, 310.0, 8, kInk, kCenter, true,
+             "DejaVu Sans", 0.0, 40.0);
+        text(cr, "G", SW_X - 20, SW_Y + 2.5, 6.5, kSoft, kRight, false,
              "DejaVu Sans Condensed");
-        text(cr, "BASS", SW_X + 26, SW_Y + 3, 7.5, kSoft, kLeft, false,
+        text(cr, "B", SW_X + 20, SW_Y + 2.5, 6.5, kSoft, kLeft, false,
              "DejaVu Sans Condensed");
+
+        // selector tick marks and position legends: MODE S/C/V,
+        // STEREO M/S/W/D (the pointer is drawn with the knob layer)
+        static const char* const mode_leg[3] = { "S", "C", "V" };
+        static const char* const stereo_leg[4] = { "M", "S", "W", "D" };
+        selector_marks(cr, MODE_X, SEL_Y, SEL_R, 3, mode_leg);
+        selector_marks(cr, STEREO_X, SEL_Y, SEL_R, 4, stereo_leg);
 
         // maker line: the "dataforte" wordmark set in Bitcount Grid Double.
         // The outline is baked into BrandPath.hpp (tools/gen_brand.py) so the
@@ -432,6 +517,11 @@ inline void draw(cairo_t* cr, const State& s, unsigned layers = kLayerAll)
 
     if (layers & kLayerMix)
         boss_knob(cr, MIX_X, MIX_Y, MIX_R, norm(s, P_MIX));
+
+    if (layers & kLayerSelectors) {
+        boss_knob(cr, MODE_X, SEL_Y, SEL_R, norm(s, P_MODE));
+        boss_knob(cr, STEREO_X, SEL_Y, SEL_R, norm(s, P_STEREO));
+    }
 
     if (layers & kLayerSwitch)
         slide_switch(cr, SW_X, SW_Y, s.value[P_MODEL] > 0.5f ? 1 : 0);

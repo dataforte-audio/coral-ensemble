@@ -61,27 +61,38 @@ protected:
     const char* getLabel() const override { return "coralensemble"; }
     const char* getDescription() const override
     {
-        return "Emulation of the 1979 BOSS CE-2 Chorus Ensemble: BJT input buffer, "
+        return "Emulation of the 1979 BOSS CE-2 Chorus Ensemble and its 1987 CE-2B "
+               "bass variant, with the CE-2W's Standard / CE-1 Chorus / CE-1 Vibrato "
+               "modes and a stereo output. The CE-2 path is a BJT input buffer, "
                "inverting pre-emphasis shelving, 3rd-order Sallen-Key anti-aliasing "
                "filter, MN3007 bucket-brigade delay clocked by an MN3101 whose "
                "oscillator is swept by a TL022 triangle LFO, reconstruction filter, "
-               "de-emphasis and dry/wet summing. MODEL selects the 1987 CE-2B bass "
-               "component set (wet highpass 40 Hz instead of 14.6 Hz). RATE and "
-               "DEPTH are pot positions as on the pedal; MIX is the CE-2B E.LEVEL.";
+               "de-emphasis and dry/wet summing. The CE-1 modes use the 1976 CE-1's "
+               "512-stage MN3002 clock range, its gentler pre-emphasis and its "
+               "triangle (chorus) / sine (vibrato) LFO. MODEL selects the CE-2B bass "
+               "component set; STEREO selects mono, dry/wet split, the CE-3 "
+               "sum/difference matrix, or a two-BBD antiphase output.";
     }
     const char* getMaker() const override { return "Dataforte"; }
     const char* getHomePage() const override { return "https://github.com/dataforte-audio/coral-ensemble"; }
     const char* getLicense() const override { return "GPL-2.0-or-later"; }
-    uint32_t getVersion() const override { return d_version(0, 9, 1); }
+    uint32_t getVersion() const override { return d_version(0, 10, 0); }
     int64_t getUniqueId() const override { return d_cconst('C', 'o', 'E', 'n'); }
 
     void initAudioPort(const bool input, const uint32_t index, AudioPort& port) override
     {
-        port.groupId = kPortGroupMono;
+        port.groupId = input ? kPortGroupMono : kPortGroupStereo;
         Plugin::initAudioPort(input, index, port);
-        // keep the symbols of the pre-DPF plugin: pedalboards store them
-        port.symbol = input ? "in" : "out";
-        port.name   = input ? "In" : "Out";
+        if (input) {
+            port.symbol = "in";
+            port.name   = "In";
+        } else if (index == 0) {
+            port.symbol = "out_l";
+            port.name   = "Out L";
+        } else {
+            port.symbol = "out_r";
+            port.name   = "Out R";
+        }
     }
 
     void initParameter(const uint32_t index, Parameter& p) override
@@ -110,6 +121,20 @@ protected:
             p.ranges.max = 1.0f;
             p.ranges.def = preset_data::kDefaults.value[kParamModel];
             setEnum(p, { "Guitar", "Bass" });
+            break;
+        case kParamMode:
+            p.hints |= kParameterIsInteger;
+            p.name = "MODE"; p.symbol = "mode";
+            p.ranges.max = 2.0f;
+            p.ranges.def = preset_data::kDefaults.value[kParamMode];
+            setEnum(p, { "Standard", "CE-1 Chorus", "CE-1 Vibrato" });
+            break;
+        case kParamStereo:
+            p.hints |= kParameterIsInteger;
+            p.name = "STEREO"; p.symbol = "stereo";
+            p.ranges.max = 3.0f;
+            p.ranges.def = preset_data::kDefaults.value[kParamStereo];
+            setEnum(p, { "Mono", "Split", "Wide", "Dual" });
             break;
         case kParamBypass:
             p.initDesignation(kParameterDesignationBypass);
@@ -171,7 +196,8 @@ protected:
         AVOIDDENORMALS();
 
         const float* const in = inputs[0];
-        float* const out = outputs[0];
+        float* const outL = outputs[0];
+        float* const outR = outputs[1];
         if (frames == 0)
             return;
 
@@ -182,13 +208,18 @@ protected:
         if (fading || target == 0.0f)
             std::memcpy(fDry.data(), in, sizeof(float) * frames);
 
-        fDsp->mono_audio(static_cast<int>(frames), const_cast<float*>(in), out, fDsp);
+        // the DSP is a 2-in/2-out class; the pedal is mono in, so the same
+        // input feeds both DSP channels (the DSP averages them)
+        fDsp->stereo_audio(static_cast<int>(frames),
+                           const_cast<float*>(in), const_cast<float*>(in),
+                           outL, outR, fDsp);
 
         if (!fading && target == 1.0f)
             return;
         if (!fading)
         {
-            std::memcpy(out, fDry.data(), sizeof(float) * frames);
+            std::memcpy(outL, fDry.data(), sizeof(float) * frames);
+            std::memcpy(outR, fDry.data(), sizeof(float) * frames);
             return;
         }
         for (uint32_t i = 0; i < frames; ++i)
@@ -197,7 +228,8 @@ protected:
                 fWet = std::min(target, fWet + fFadeStep);
             else if (fWet > target)
                 fWet = std::max(target, fWet - fFadeStep);
-            out[i] = fDry[i] + fWet * (out[i] - fDry[i]);
+            outL[i] = fDry[i] + fWet * (outL[i] - fDry[i]);
+            outR[i] = fDry[i] + fWet * (outR[i] - fDry[i]);
         }
     }
 

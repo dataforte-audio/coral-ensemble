@@ -36,12 +36,17 @@ struct _LV2_Descriptor {
   void *reserved;
 };
 
-/* DPF port layout: audio in, audio out, parameters, lv2:enabled */
-enum { RATE, DEPTH, MIX, MODEL, NCTRL };
+/* DPF port layout: audio in, two audio outs, parameters, lv2:enabled */
+enum { RATE, DEPTH, MIX, MODEL, MODE, STEREO, NCTRL };
 #define P_IN      0
-#define P_OUT     1
-#define P_CTRL0   2
-#define P_ENABLED 6
+#define P_OUT_L   1
+#define P_OUT_R   2
+#define P_CTRL0   3
+#define P_ENABLED 9
+
+/* mode / stereo values (match src/coralensemble.dsp and the plugin) */
+enum { MODE_STANDARD = 0, MODE_CE1_CHORUS = 1, MODE_CE1_VIBRATO = 2 };
+enum { STEREO_MONO = 0, STEREO_SPLIT = 1, STEREO_WIDE = 2, STEREO_DUAL = 3 };
 
 /* model constants (must match src/coralensemble.dsp) */
 #define D_C    4.6545e-3      /* 1024/(2*110 kHz) */
@@ -53,7 +58,10 @@ static int failures = 0;
 static const LV2_Descriptor *desc;
 static float ctrl[NCTRL];
 static float enabled = 1.0f;
-static float in[BLOCK], out[BLOCK];
+static float in[BLOCK], outL[BLOCK], outR[BLOCK];
+/* the original single-channel checks drive the left output; in MONO mode
+   it is the same signal as the right one, so they stay valid. */
+#define out outL
 
 static void
 check(int ok, const char *msg)
@@ -68,6 +76,7 @@ defaults(void)
 {
   ctrl[RATE] = 5.0f; ctrl[DEPTH] = 5.0f;
   ctrl[MIX] = 10.0f; ctrl[MODEL] = 0.0f;
+  ctrl[MODE] = MODE_STANDARD; ctrl[STEREO] = STEREO_MONO;
 }
 
 static LV2_Handle
@@ -81,7 +90,8 @@ open_plugin(double sr)
     desc->connect_port(h, P_CTRL0 + i, &ctrl[i]);
   enabled = 1.0f;
   desc->connect_port(h, P_ENABLED, &enabled);
-  desc->connect_port(h, P_OUT, out);
+  desc->connect_port(h, P_OUT_L, outL);
+  desc->connect_port(h, P_OUT_R, outR);
   desc->connect_port(h, P_IN, in);
   desc->activate(h);
   return h;
@@ -198,9 +208,11 @@ main(int argc, char **argv)
   enabled = 0.0f;
   sine_rms(h, SR, 1000, 0.5, 0.5, 1, &fin);
   double maxdiff = 0;
-  for (int i = 0; i < BLOCK; ++i)
-    maxdiff = fmax(maxdiff, fabs((double)out[i] - in[i]));
-  check(maxdiff < 1e-6, "bypassed: output == input (exact dry)");
+  for (int i = 0; i < BLOCK; ++i) {
+    maxdiff = fmax(maxdiff, fabs((double)outL[i] - in[i]));
+    maxdiff = fmax(maxdiff, fabs((double)outR[i] - in[i]));
+  }
+  check(maxdiff < 1e-6, "bypassed: both outputs == input (exact dry)");
   enabled = 1.0f;
   sine_rms(h, SR, 1000, 0.5, 0.3, 1, &fin);
 
@@ -330,6 +342,161 @@ main(int argc, char **argv)
     ctrl[MODEL] = 0.0f;
   }
 
+  /* --- stereo matrix ------------------------------------------------ */
+  {
+    double md;
+    ctrl[RATE] = 5.0f; ctrl[DEPTH] = 0.0f; ctrl[MIX] = 10.0f;
+    ctrl[MODEL] = 0.0f; ctrl[MODE] = MODE_STANDARD;
+
+    /* MONO: both outputs identical */
+    ctrl[STEREO] = STEREO_MONO;
+    sine_rms(h, SR, 200, 0.3, 1.0, 1, &fin);
+    md = 0;
+    for (int i = 0; i < BLOCK; ++i)
+      md = fmax(md, fabs((double)outL[i] - outR[i]));
+    check(fin && md < 1e-6, "stereo MONO: left == right");
+
+    /* SPLIT: L = wet, R = dry. The sum is the mono mix; compare rms
+       (the two output coupling capacitors are separate instances, so
+       the samples are not expected to match one-for-one). */
+    double rms_mono = sine_rms(h, SR, 200, 0.3, 1.0, 1, &fin);
+    ctrl[STEREO] = STEREO_SPLIT;
+    sine_rms(h, SR, 200, 0.3, 1.0, 1, &fin);
+    double acc = 0;
+    for (int i = 0; i < BLOCK; ++i) {
+      const double s = (double)outL[i] + outR[i];
+      acc += s * s;
+    }
+    const double rms_sum = sqrt(acc / BLOCK);
+    snprintf(msg, sizeof msg,
+             "stereo SPLIT: L+R rms %.3f vs mono %.3f (%+.2f dB, expect 0)",
+             rms_sum, rms_mono, db(rms_sum / (rms_mono + 1e-30)));
+    check(fin && fabs(db(rms_sum / (rms_mono + 1e-30))) < 0.25, msg);
+
+    /* WIDE: L = dry+wet, R = dry-wet, so (L+R)/2 is the dry path */
+    ctrl[STEREO] = STEREO_MONO; ctrl[MIX] = 0.0f;
+    const double rms_dry = sine_rms(h, SR, 200, 0.3, 1.0, 1, &fin);
+    ctrl[STEREO] = STEREO_WIDE; ctrl[MIX] = 10.0f;
+    sine_rms(h, SR, 200, 0.3, 1.0, 1, &fin);
+    acc = 0;
+    for (int i = 0; i < BLOCK; ++i) {
+      const double s = 0.5 * ((double)outL[i] + outR[i]);
+      acc += s * s;
+    }
+    const double rms_half = sqrt(acc / BLOCK);
+    snprintf(msg, sizeof msg,
+             "stereo WIDE: (L+R)/2 rms %.3f vs dry %.3f (%+.2f dB, expect 0)",
+             rms_half, rms_dry, db(rms_half / (rms_dry + 1e-30)));
+    check(fin && fabs(db(rms_half / (rms_dry + 1e-30))) < 0.25, msg);
+
+    /* DUAL: at DEPTH 0 both BBDs have the same delay; at full depth the
+       opposite LFO phases make the channels differ. */
+    ctrl[STEREO] = STEREO_DUAL; ctrl[DEPTH] = 0.0f; ctrl[MIX] = 10.0f;
+    sine_rms(h, SR, 1000, 0.3, 1.0, 1, &fin);
+    md = 0;
+    for (int i = 0; i < BLOCK; ++i)
+      md = fmax(md, fabs((double)outL[i] - outR[i]));
+    check(fin && md < 1e-6, "stereo DUAL: DEPTH 0 -> left == right");
+
+    ctrl[DEPTH] = 10.0f; ctrl[RATE] = 0.0f;
+    advance(h, (long)(0.8 * SR));
+    sine_rms(h, SR, 1000, 0.3, 0.2, 1, &fin);
+    double diff = 0;
+    for (int i = 0; i < BLOCK; ++i)
+      diff += ((double)outL[i] - outR[i]) * ((double)outL[i] - outR[i]);
+    snprintf(msg, sizeof msg,
+             "stereo DUAL: full depth, L/R difference rms %.4f (expect > 0.01)",
+             sqrt(diff / BLOCK));
+    check(fin && sqrt(diff / BLOCK) > 0.01, msg);
+    ctrl[RATE] = 5.0f; ctrl[DEPTH] = 5.0f;
+  }
+
+  /* --- CE-1 modes (CE-2W's CE-1 Chorus / CE-1 Vibrato) ---------------- */
+  {
+    ctrl[MODE] = MODE_CE1_CHORUS;
+    ctrl[STEREO] = STEREO_SPLIT;   /* left = wet, so click_delay sees it */
+    ctrl[MIX] = 10.0f;
+    ctrl[DEPTH] = 0.0f;
+    advance(h, (long)(0.5 * SR));
+    double d[4], dmin = 1, dmax = 0;
+    for (int k = 0; k < 4; ++k) {
+      d[k] = click_delay(h, SR);
+      advance(h, (long)(0.4 * SR));
+      dmin = fmin(dmin, d[k]);
+      dmax = fmax(dmax, d[k]);
+    }
+    snprintf(msg, sizeof msg,
+             "CE-1 chorus DEPTH 0: static delay %.2f..%.2f ms (expect ~2.77 ms)",
+             dmin * 1e3, dmax * 1e3);
+    check(dmin > 2.2e-3 && dmax < 3.6e-3 && (dmax - dmin) < 0.2e-3, msg);
+
+    ctrl[DEPTH] = 10.0f; ctrl[RATE] = 0.0f;
+    advance(h, (long)(0.8 * SR));
+    double lo = 1, hi = 0;
+    for (int k = 0; k < 10; ++k) {
+      double dd = click_delay(h, SR);
+      advance(h, (long)(0.30 * SR));
+      lo = fmin(lo, dd);
+      hi = fmax(hi, dd);
+    }
+    snprintf(msg, sizeof msg,
+             "CE-1 chorus DEPTH 10: sweep %.2f..%.2f ms (expect 1.3..4.3 ms)",
+             lo * 1e3, hi * 1e3);
+    check(lo < 1.9e-3 && hi > 3.4e-3, msg);
+
+    /* Vibrato: sine LFO, 3.1..11.1 Hz, dry muted on the wet side. */
+    ctrl[MODE] = MODE_CE1_VIBRATO;
+    ctrl[STEREO] = STEREO_SPLIT;
+    ctrl[DEPTH] = 5.0f;
+    ctrl[RATE] = 10.0f;               /* 11.1 Hz */
+    advance(h, (long)(0.2 * SR));
+    double seq[40];
+    for (int k = 0; k < 40; ++k) {
+      seq[k] = click_delay(h, SR);
+      advance(h, (long)(0.0125 * SR) - BLOCK);
+    }
+    int fast = 0; double prev = 0;
+    for (int k = 1; k < 40; ++k) {
+      const double dv = seq[k] - seq[k - 1];
+      if (fabs(dv) > 0.02e-3) {
+        const double s = dv > 0 ? 1 : -1;
+        if (prev != 0 && s != prev) ++fast;
+        prev = s;
+      }
+    }
+    ctrl[RATE] = 0.0f;                /* 3.08 Hz */
+    advance(h, (long)(0.2 * SR));
+    for (int k = 0; k < 40; ++k) {
+      seq[k] = click_delay(h, SR);
+      advance(h, (long)(0.0125 * SR) - BLOCK);
+    }
+    int slow = 0; prev = 0;
+    for (int k = 1; k < 40; ++k) {
+      const double dv = seq[k] - seq[k - 1];
+      if (fabs(dv) > 0.02e-3) {
+        const double s = dv > 0 ? 1 : -1;
+        if (prev != 0 && s != prev) ++slow;
+        prev = s;
+      }
+    }
+    snprintf(msg, sizeof msg,
+             "CE-1 vibrato RATE: 11.1 Hz -> %d reversals, 3.1 Hz -> %d (expect fast > slow)",
+             fast, slow);
+    check(fast > slow && fast > 6, msg);
+
+    /* Vibrato MONO with MIX 0: no dry, no wet -> silence; SPLIT keeps dry. */
+    ctrl[MODE] = MODE_CE1_VIBRATO; ctrl[STEREO] = STEREO_MONO;
+    ctrl[MIX] = 0.0f; ctrl[RATE] = 5.0f; ctrl[DEPTH] = 5.0f;
+    sine_rms(h, SR, 1000, 0.3, 0.5, 4, &fin);
+    check(fin && fabs(outL[BLOCK - 1]) < 1e-4, "CE-1 vibrato MONO, MIX 0: dry is muted");
+
+    ctrl[STEREO] = STEREO_SPLIT;
+    sine_rms(h, SR, 1000, 0.3, 0.5, 4, &fin);
+    check(fin && fabs(outR[BLOCK - 1]) > 0.01, "CE-1 vibrato SPLIT: right still has dry");
+    check(fin && fabs(outL[BLOCK - 1]) < 1e-4, "CE-1 vibrato SPLIT, MIX 0: left is silent");
+    defaults();
+  }
+
   /* --- extremes: max everything, both models ------------------------ */
   for (int m = 0; m < 2; ++m) {
     ctrl[RATE] = 10.0f; ctrl[DEPTH] = 10.0f; ctrl[MIX] = 10.0f;
@@ -374,9 +541,11 @@ main(int argc, char **argv)
     check(fadestep <= 1.2 * fmax(wetstep, drystep), msg);
     advance(h, BLOCK);
     maxdiff = 0;
-    for (int i = 0; i < BLOCK; ++i)
-      maxdiff = fmax(maxdiff, fabs((double)out[i] - in[i]));
-    check(maxdiff < 1e-6, "bypassed again: output == input after the 10 ms fade");
+    for (int i = 0; i < BLOCK; ++i) {
+      maxdiff = fmax(maxdiff, fabs((double)outL[i] - in[i]));
+      maxdiff = fmax(maxdiff, fabs((double)outR[i] - in[i]));
+    }
+    check(maxdiff < 1e-6, "bypassed again: both outputs == input after the 10 ms fade");
     enabled = 1.0f;
     ctrl[MIX] = 10.0f;
     r = sine_rms(h, SR, 1000, 0.5, 0.5, 1, &fin);
@@ -405,12 +574,15 @@ main(int argc, char **argv)
       ctrl[DEPTH] = rand() % 101 / 10.0f;
       ctrl[MIX] = rand() % 101 / 10.0f;
       ctrl[MODEL] = rand() % 2;
+      ctrl[MODE] = rand() % 3;
+      ctrl[STEREO] = rand() % 4;
     }
     for (int i = 0; i < BLOCK; ++i)
       in[i] = (rand() % 2001 / 1000.0f - 1.0f) * 0.8f;
     desc->run(h, BLOCK);
     for (int i = 0; i < BLOCK; ++i)
-      if (!isfinite(out[i]) || fabsf(out[i]) > 2.0f)
+      if (!isfinite(outL[i]) || fabsf(outL[i]) > 2.0f ||
+          !isfinite(outR[i]) || fabsf(outR[i]) > 2.0f)
         stable = 0;
   }
   check(stable, "4096 blocks noise + random controls: finite, bounded");
