@@ -1,0 +1,47 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dataforte-audio/site-spec/v1/plugin.schema.json",
+  "schema_version": 1,
+  "id": "coralensemble",
+  "name": "Coral Ensemble",
+  "tagline": "The 1979 CE-2 chorus, its bass sibling, and the CE-2W modes",
+  "categories": [
+    "modulation"
+  ],
+  "tags": [
+    "chorus",
+    "bbd",
+    "stereo",
+    "ce-2"
+  ],
+  "features": [
+    "MN3007 BBD with the traced 3.7–6.2 ms sweep and its anti-aliasing filters",
+    "CE-2B bass model, with the pedal's E.LEVEL as the MIX control",
+    "CE-1 chorus and vibrato modes from the 512-stage MN3002",
+    "Four stereo matrices: mono, split, wide and dual"
+  ],
+  "based_on": {
+    "circuit": "CE-2 Chorus Ensemble",
+    "year": 1979,
+    "maker": "BOSS",
+    "note": "Plus the 1987 CE-2B bass component set and the CE-2W's CE-1 and vibrato modes."
+  },
+  "status": "stable",
+  "hero": "images/hero.png",
+  "hero_alt": "Coral Ensemble at its default settings",
+  "gallery": [],
+  "demos": [],
+  "presets_file": "presets.json",
+  "attribution": [
+    {
+      "name": "DPF",
+      "license": "GPL-2.0-or-later",
+      "url": "https://github.com/DISTRHO/DPF"
+    },
+    {
+      "name": "Faust",
+      "license": "GPL-2.0-or-later",
+      "url": "https://faust.grame.fr"
+    }
+  ],
+  "links": {}
+}
