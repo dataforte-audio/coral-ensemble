@@ -289,7 +289,9 @@ main(int argc, char **argv)
           const int dd = img_diff(a, b);
           snprintf(msg, sizeof msg, "program %u,%u repaints the face (%d pixels differ)",
                    bank, prog, dd);
-          check(dd > 100, msg);
+          /* The presets mostly move the thin cream knob pointers; 20 changed
+             pixels already proves the face repainted (0 = the UI ignored it). */
+          check(dd > 20, msg);
           if (a) XDestroyImage(a);
           if (b) XDestroyImage(b);
         }

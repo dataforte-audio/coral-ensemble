@@ -140,22 +140,22 @@ test-ui: ttl
 	  $(CURDIR)/$(BUNDLE)/ 285x440 portmap:lv2_enabled=9 \
 	  size:285x440 shot:$(UI_SHOTS)/default.png \
 	  set:3=5 set:4=5 set:5=10 set:6=0 set:7=0 set:8=0 set:9=0 shot:$(UI_SHOTS)/host-values.png \
-	  drag:77.5,115,-50 expect:3\>7 \
-	  wheel:207.5,115,5 expect:4=6 \
-	  drag:207.5,115,60 expect:4\<7 dclick:207.5,115 expect:4=5 \
-	  click:231.25,268.75 expect:6=1 \
-	  click:118.75,268.75 expect:7=1 \
-	  click:118.75,268.75 expect:7=2 \
-	  click:118.75,268.75 expect:7=0 \
-	  click:175,268.75 expect:8=1 \
-	  click:175,268.75 expect:8=2 \
-	  click:175,268.75 expect:8=3 \
-	  click:175,268.75 expect:8=0 \
-	  click:142.5,375 expect:9=1 \
+	  drag:62.5,160,-50 expect:3\>7 \
+	  wheel:222.5,160,5 expect:4=6 \
+	  drag:222.5,160,60 expect:4\<7 dclick:222.5,160 expect:4=5 \
+	  click:227.5,316.25 expect:6=1 \
+	  click:107.5,316.25 expect:7=1 \
+	  click:107.5,316.25 expect:7=2 \
+	  click:107.5,316.25 expect:7=0 \
+	  click:165,316.25 expect:8=1 \
+	  click:165,316.25 expect:8=2 \
+	  click:165,316.25 expect:8=3 \
+	  click:165,316.25 expect:8=0 \
+	  click:142.5,392.5 expect:9=1 \
 	  resize:570x880 size:570x880 shot:$(UI_SHOTS)/570x880.png \
-	  drag:62.5,268.75,40 expect:5\<10 \
+	  drag:55,316.25,40 expect:5\<10 \
 	  resize:500x300 shot:$(UI_SHOTS)/500x300-letterbox.png \
-	  click:142.5,375 expect:9=0 \
+	  click:142.5,392.5 expect:9=0 \
 	  program:0,1 shot:$(UI_SHOTS)/preset.png
 
 # CLAP: load through the factory, activate, process, list parameters

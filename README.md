@@ -6,7 +6,7 @@
 
 Faust-based emulation of the **BOSS CE-2 Chorus Ensemble** (1979) as an
 LV2 (with a modgui), VST3 and CLAP plugin and a standalone
-JACK app, with a scalable GUI that recalls the original pedal. The 1987
+JACK app, with our own scalable GUI (a dawn reef choir drawn with cairo). The 1987
 **CE-2B** bass version's component set and its E.LEVEL control are
 included as a model; at MIX maximum the two are identical. The plugin
 also has the 2016 **CE-2W**'s Standard / CE-1 Chorus / CE-1 Vibrato
@@ -246,16 +246,24 @@ the JSON and running `make presets` -- no C++ changes.
 
 ## GUI
 
-The pedal is drawn with cairo in a fixed design space (285 × 440) and
-scaled to the window with the aspect ratio kept, from 0.5× up, HiDPI
-aware. Knobs drag (Shift: fine), respond to the wheel and reset on
-double-click; the two selectors cycle on click (MODE: S/C/V, STEREO:
-M/S/W/D) and respond to the wheel; the MODEL switch and the footswitch
-click. The palette and layout recall the CE-2: grey die-cast enclosure,
-pale-blue label, CHECK lamp, the **Coral** name in flowing coral
-lettering etched into the label, the CE-2B's MIX knob, the GUITAR/BASS
-slide switch, and the CE-2W's
-STANDARD/CE-1 mode control plus the stereo selector added below. The **dataforte** wordmark is set in
+The face is **Dawn Chorus**, a full-bleed cairo drawing of an underwater
+dawn reef choir. A dawn sky fades through teal water to a sand bed; a
+baton-fish conducts six singing fish between two fan corals, organ-pipe
+corals stand on the sand at both edges, and a five-line staff of bubble
+notes crosses the water. The controls live in designed clearings:
+
+| Control | Home in the scene |
+|---|---|
+| RATE, DEPTH | Two big sand-dollar plates in the water, ticks engraved on the shell |
+| MIX, MODE, STEREO, MODEL | A row on the sand shelf, labels below them |
+| CHECK lamp | The rising sun at the top |
+| Footswitch | A chrome switch set in a ring of pebbles |
+
+The pedal is drawn in a fixed design space (285 × 440) and scaled to the
+window with the aspect ratio kept, from 0.5× up, HiDPI aware. Knobs drag
+(Shift: fine), respond to the wheel and reset on double-click; the two
+selectors cycle on click (MODE: S/C/V, STEREO: M/S/W/D) and respond to the
+wheel; the MODEL switch and the footswitch click. The **dataforte** wordmark is set in
 [Bitcount Grid Double](https://fonts.google.com/specimen/Bitcount+Grid+Double)
 (SIL Open Font License 1.1); its outline is baked into
 `plugins/CoralEnsemble/BrandPath.hpp` by `tools/gen_brand.py`, so the UI
